@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ChangeEvent } from "react";
 import { exportBookmarksHtml, importBookmarksHtml } from "./bookmarks";
 import { BoardView } from "./BoardView";
 import { sampleState } from "./model";
@@ -6,6 +6,9 @@ import { SearchBox } from "./SearchBox";
 import { Sidebar } from "./Sidebar";
 import { loadState, parseBoard, parseState, saveState } from "./storage";
 import { activeBoard, reducer } from "./store";
+import { useVault, VaultLinksContext, type VaultLinks } from "./useVault";
+import { VaultPanel } from "./VaultPanel";
+import { parseSealedVault } from "./vault";
 
 function download(filename: string, contents: string, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }));
@@ -25,6 +28,26 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const board = activeBoard(state);
+  const vault = useVault();
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [vaultFocus, setVaultFocus] = useState<string | null>(null);
+
+  const openVault = useCallback((itemId: string | null) => {
+    setVaultFocus(itemId);
+    setVaultOpen(true);
+  }, []);
+
+  const vaultLinks = useMemo<VaultLinks>(() => {
+    const counts = new Map<string, number>();
+    for (const login of vault.logins) {
+      if (login.itemId !== null) counts.set(login.itemId, (counts.get(login.itemId) ?? 0) + 1);
+    }
+    return {
+      unlocked: vault.status === "unlocked",
+      linkedCount: (itemId) => counts.get(itemId) ?? 0,
+      openFor: (itemId) => openVault(itemId),
+    };
+  }, [vault.logins, vault.status, openVault]);
 
   useEffect(() => {
     if (!saveState(state)) setNotice("This browser is not saving changes (storage is blocked or full).");
@@ -47,6 +70,10 @@ export function App() {
         json = JSON.parse(text);
       } catch {
         setNotice(`${file.name} is not valid JSON.`);
+        return;
+      }
+      if (parseSealedVault(json) !== null) {
+        setNotice("That file is a saved-logins backup. Restore it from Logins › Vault settings.");
         return;
       }
       const restored = parseState(json);
@@ -86,6 +113,14 @@ export function App() {
         </div>
         <SearchBox state={state} dispatch={dispatch} />
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="logins-button"
+            onClick={() => openVault(null)}
+            aria-label={vault.status === "unlocked" ? "Logins (unlocked)" : "Logins"}
+          >
+            <span aria-hidden="true">{vault.status === "unlocked" ? "🔓" : "🔒"}</span> Logins
+          </button>
           <button type="button" onClick={() => fileInput.current?.click()}>
             Import
           </button>
@@ -125,8 +160,20 @@ export function App() {
       </header>
       <Sidebar state={state} dispatch={dispatch} />
       <main className="main">
-        <BoardView board={board} dispatch={dispatch} />
+        <VaultLinksContext.Provider value={vaultLinks}>
+          <BoardView board={board} dispatch={dispatch} />
+        </VaultLinksContext.Provider>
       </main>
+      {vaultOpen && (
+        <VaultPanel
+          vault={vault}
+          boards={state.boards}
+          focusItemId={vaultFocus}
+          onFocusItem={setVaultFocus}
+          onClose={() => setVaultOpen(false)}
+          notify={setNotice}
+        />
+      )}
       {notice !== null && (
         <div className="notice" role="status">
           {notice}

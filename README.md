@@ -27,10 +27,42 @@ implementation with no Papaly code, assets or branding.
 - **Import / export**: import a browser bookmarks file (Chrome, Firefox,
   Safari, Edge); folders become categories. Export everything as a bookmarks
   file, a full JSON backup, or a single board as JSON to share.
+- **Saved logins**: keep usernames, passwords and notes next to your links,
+  encrypted behind a master password (see below).
 - Responsive layout and dark mode.
 
 Favicons load from each site's own `/favicon.ico`; no third-party icon service
 is contacted. Sites without one get a letter tile.
+
+## Saved logins
+
+Open **Logins** in the top bar, or the key on any link, to save a login. Logins
+can be linked to a bookmark; linked bookmarks show a key while the vault is
+unlocked.
+
+How they are protected:
+
+- The whole list is encrypted in the browser with AES-256-GCM. The key is
+  derived from your master password with PBKDF2-SHA-256 (600,000 rounds,
+  random salt) and is held only in memory, never stored or sent anywhere.
+- Only the salt, IV and ciphertext are saved, in `localStorage` under
+  `linkboard:vault:v1`. Site names and usernames are encrypted too.
+- The vault locks after 5 idle minutes, when the page closes, or with **Lock**.
+  Copied passwords are cleared from the clipboard after 30 seconds where the
+  browser allows it.
+- The page is served with a strict Content-Security-Policy (`vercel.json`) so
+  no outside script can run on it.
+
+Limits to know:
+
+- There is no recovery. A forgotten master password means the logins are lost.
+- Logins live in one browser on one site address. Clearing site data loses
+  them, and they do not sync; use **Vault settings › Download encrypted
+  backup** and keep the file somewhere safe.
+- While unlocked, the passwords are readable by anything running on this page
+  and by anyone at the unlocked device. A weak master password can be guessed
+  by someone who gets the encrypted data, so use a long passphrase.
+- The full JSON backup of boards does not include logins.
 
 ## Development
 
@@ -62,5 +94,7 @@ npm run test:e2e   # uses installed Chrome, or set CHROMIUM_PATH
 | `src/storage.ts` | Validating load/save of `localStorage` and imported JSON |
 | `src/bookmarks.ts` | Netscape bookmark file import and export |
 | `src/search.ts` | Cross-board search ranking |
+| `src/vault.ts` | Saved-logins encryption, storage and password generator |
+| `src/useVault.ts` | Vault state, auto-lock, and bookmark links |
 | `src/*.tsx` | React UI |
 | `e2e/app.e2e.mjs` | Playwright browser test |

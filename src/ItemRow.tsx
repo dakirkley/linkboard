@@ -3,6 +3,7 @@ import { ITEM_MIME, URI_MIME } from "./dnd";
 import { Favicon } from "./Favicon";
 import { normalizeUrl, type Category, type Item } from "./model";
 import type { Action } from "./store";
+import { useVaultLinks } from "./useVault";
 
 interface Props {
   boardId: string;
@@ -17,6 +18,8 @@ interface Props {
 
 export function ItemRow({ boardId, item, hot, categoryId, categories, dispatch, dropBefore, onDragOver }: Props) {
   const [editing, setEditing] = useState(false);
+  const vaultLinks = useVaultLinks();
+  const linked = vaultLinks.unlocked ? vaultLinks.linkedCount(item.id) : 0;
 
   if (editing) {
     return (
@@ -75,6 +78,15 @@ export function ItemRow({ boardId, item, hot, categoryId, categories, dispatch, 
           </span>
         )}
       </a>
+      <button
+        type="button"
+        className={linked > 0 ? "icon-button login-key linked" : "icon-button login-key"}
+        aria-label={linked > 0 ? `Saved logins for ${item.name} (${linked})` : `Save a login for ${item.name}`}
+        title={linked > 0 ? `${linked} saved login${linked === 1 ? "" : "s"}` : "Save a login"}
+        onClick={() => vaultLinks.openFor(item.id)}
+      >
+        🔑
+      </button>
       <button type="button" className="icon-button edit" aria-label={`Edit ${item.name}`} onClick={() => setEditing(true)}>
         ✎
       </button>
